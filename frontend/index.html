@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Product Video Factory</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%AC%3C/text%3E%3C/svg%3E" />
+  <style>
+    body { font-family: 'Inter', system-ui, sans-serif; }
+    .gradient { background: linear-gradient(135deg, #ee4d2d 0%, #ff7849 50%, #ffb347 100%); }
+    .card { backdrop-filter: blur(8px); }
+    .glow { box-shadow: 0 8px 32px rgba(238, 77, 45, 0.25); }
+    .anim-pulse-bar { animation: pulseBar 1.2s ease-in-out infinite; }
+    @keyframes pulseBar {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-orange-50 via-amber-50 to-rose-50 text-slate-800">
+  <div x-data="app()" x-init="init()" class="max-w-5xl mx-auto px-4 py-8">
+
+    <!-- Header -->
+    <header class="flex items-center justify-between mb-8">
+      <div>
+        <h1 class="text-3xl md:text-4xl font-extrabold bg-clip-text text-transparent gradient">
+          Product Video Factory
+        </h1>
+        <p class="text-slate-600 text-sm md:text-base mt-1">
+          Dán link Shopee → AI viết kịch bản → lồng tiếng → xuất video 9:16 sẵn để đăng.
+        </p>
+      </div>
+      <div class="hidden md:block text-xs text-slate-500">
+        <span x-show="health.gemini_configured" class="px-2 py-1 rounded-full bg-emerald-100 text-emerald-700 mr-1">Gemini ON</span>
+        <span x-show="health.openai_configured" class="px-2 py-1 rounded-full bg-emerald-100 text-emerald-700 mr-1">OpenAI ON</span>
+        <span x-show="!health.gemini_configured && !health.openai_configured" class="px-2 py-1 rounded-full bg-amber-100 text-amber-700">Template mode</span>
+      </div>
+    </header>
+
+    <!-- Input card -->
+    <section class="bg-white/80 card rounded-2xl shadow-lg p-6 glow">
+      <div class="flex gap-1 mb-3 text-xs">
+        <button @click="mode = 'url'" :class="mode === 'url' ? 'bg-orange-500 text-white' : 'bg-slate-100 text-slate-600'" class="px-3 py-1 rounded-lg font-semibold">Từ link Shopee</button>
+        <button @click="mode = 'manual'" :class="mode === 'manual' ? 'bg-orange-500 text-white' : 'bg-slate-100 text-slate-600'" class="px-3 py-1 rounded-lg font-semibold">Nhập thủ công</button>
+      </div>
+
+      <div x-show="mode === 'url'">
+        <label class="block text-sm font-semibold text-slate-700 mb-2">Link sản phẩm Shopee</label>
+        <div class="flex flex-col md:flex-row gap-2">
+          <input
+            x-model="form.url"
+            @keydown.enter="generate()"
+            type="text"
+            placeholder="https://shopee.vn/...-i.SHOPID.ITEMID  hoặc  https://shope.ee/..."
+            class="flex-1 px-4 py-3 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-orange-400 text-sm"
+          />
+          <button
+            @click="generate()"
+            :disabled="busy || !form.url.trim()"
+            class="px-6 py-3 rounded-xl gradient text-white font-semibold disabled:opacity-50 disabled:cursor-not-allowed hover:opacity-95"
+          >
+            <span x-show="!busy">Tạo video</span>
+            <span x-show="busy">Đang tạo...</span>
+          </button>
+        </div>
+        <p class="mt-2 text-[11px] text-slate-500">Lưu ý: Shopee có anti-bot, nếu scrape lỗi hãy chuyển sang chế độ nhập thủ công.</p>
+      </div>
+
+      <div x-show="mode === 'manual'" class="space-y-3">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="md:col-span-2">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Tên sản phẩm *</label>
+            <input x-model="form.manual.name" type="text" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" placeholder="VD: Tai nghe Bluetooth Anker Soundcore Life P2" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Giá (VND)</label>
+            <input x-model.number="form.manual.price" type="number" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Đã bán</label>
+            <input x-model.number="form.manual.sold" type="number" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Điểm đánh giá (0–5)</label>
+            <input x-model.number="form.manual.rating" type="number" step="0.1" min="0" max="5" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Link affiliate Shopee (option)</label>
+            <input x-model="form.manual.url" type="text" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" placeholder="https://shopee.vn/..." />
+          </div>
+          <div class="md:col-span-2">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Link ảnh sản phẩm (mỗi dòng 1 URL, tối thiểu 1 ảnh)</label>
+            <textarea x-model="manualImagesText" rows="3" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-mono" placeholder="https://cf.shopee.vn/file/abcdef...&#10;https://cf.shopee.vn/file/123456..."></textarea>
+          </div>
+          <div class="md:col-span-2">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Mô tả ngắn (option)</label>
+            <textarea x-model="form.manual.description" rows="2" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" placeholder="Đặc điểm nổi bật, công dụng chính, màu sắc..."></textarea>
+          </div>
+        </div>
+        <button
+          @click="generate()"
+          :disabled="busy || !form.manual.name.trim() || !manualImagesText.trim()"
+          class="w-full px-6 py-3 rounded-xl gradient text-white font-semibold disabled:opacity-50 disabled:cursor-not-allowed hover:opacity-95"
+        >
+          <span x-show="!busy">Tạo video</span>
+          <span x-show="busy">Đang tạo...</span>
+        </button>
+      </div>
+
+      <!-- Template picker -->
+      <div class="mt-6">
+        <label class="block text-sm font-semibold text-slate-700 mb-2">Template video</label>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+          <template x-for="t in templates" :key="t.id">
+            <button
+              @click="form.template = t.id"
+              :class="form.template === t.id ? 'border-orange-500 bg-orange-50 ring-2 ring-orange-300' : 'border-slate-200 hover:border-orange-300'"
+              class="text-left p-3 rounded-xl border bg-white transition"
+            >
+              <div class="font-semibold text-sm" x-text="t.name"></div>
+              <div class="text-[11px] text-slate-500 mt-1" x-text="t.description"></div>
+            </button>
+          </template>
+        </div>
+      </div>
+
+      <!-- Advanced -->
+      <details class="mt-4 text-sm">
+        <summary class="cursor-pointer text-slate-600 hover:text-slate-900 select-none">Tuỳ chọn nâng cao</summary>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-3">
+          <div>
+            <label class="block text-xs text-slate-600 mb-1">Giọng đọc</label>
+            <select x-model="form.voice" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm">
+              <template x-for="v in voices" :key="v.short_name">
+                <option :value="v.short_name" x-text="`${v.short_name} (${v.gender})`"></option>
+              </template>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-600 mb-1">Tốc độ đọc</label>
+            <select x-model="form.rate" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm">
+              <option value="-10%">Chậm hơn</option>
+              <option value="+0%">Bình thường</option>
+              <option value="+10%">Nhanh hơn</option>
+              <option value="+20%">Rất nhanh</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-600 mb-1">Affiliate network</label>
+            <select x-model="form.affiliate_network" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm">
+              <option value="shopee">Shopee Affiliate</option>
+              <option value="accesstrade">Accesstrade</option>
+              <option value="none">Không gắn affiliate</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-600 mb-1">Thời lượng mục tiêu (giây)</label>
+            <input type="number" x-model.number="form.target_duration_sec" min="10" max="60" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-600 mb-1">Tone</label>
+            <input type="text" x-model="form.tone" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" placeholder="trẻ trung, hài hước, FOMO" />
+          </div>
+          <div class="flex items-center mt-5">
+            <input type="checkbox" x-model="form.use_bgm" id="bgm" class="h-4 w-4 mr-2" />
+            <label for="bgm" class="text-xs text-slate-600">Thêm nhạc nền (nếu có)</label>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <!-- Status -->
+    <section x-show="currentJob" class="bg-white/80 card rounded-2xl shadow-lg p-6 mt-6">
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="text-xs text-slate-500" x-text="currentJob && currentJob.job_id"></div>
+          <div class="text-lg font-semibold mt-1" x-text="currentJob && currentJob.message"></div>
+        </div>
+        <div class="text-2xl" x-text="stateEmoji(currentJob && currentJob.state)"></div>
+      </div>
+      <div class="mt-3 h-3 bg-slate-100 rounded-full overflow-hidden">
+        <div
+          class="h-3 gradient transition-all"
+          :class="currentJob && currentJob.state !== 'done' && currentJob.state !== 'failed' ? 'anim-pulse-bar' : ''"
+          :style="`width: ${Math.round(((currentJob && currentJob.progress) || 0) * 100)}%`"
+        ></div>
+      </div>
+      <div x-show="currentJob && currentJob.error" class="mt-3 text-sm text-red-600" x-text="currentJob && currentJob.error"></div>
+
+      <!-- Product preview -->
+      <div x-show="currentJob && currentJob.product" class="mt-6 grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="md:col-span-1">
+          <div class="aspect-square rounded-xl overflow-hidden bg-slate-100">
+            <img x-show="currentJob.product && currentJob.product.images && currentJob.product.images.length" :src="currentJob.product && currentJob.product.images[0]" class="w-full h-full object-cover" />
+          </div>
+        </div>
+        <div class="md:col-span-2">
+          <h3 class="font-semibold text-slate-900" x-text="currentJob.product && currentJob.product.name"></h3>
+          <div class="text-orange-600 font-bold text-xl mt-1" x-text="formatPrice(currentJob.product)"></div>
+          <div class="flex gap-3 text-xs text-slate-500 mt-1">
+            <span x-show="currentJob.product && currentJob.product.rating">⭐ <span x-text="currentJob.product && currentJob.product.rating && currentJob.product.rating.toFixed(1)"></span>/5</span>
+            <span x-show="currentJob.product && currentJob.product.sold">📦 Đã bán <span x-text="currentJob.product && currentJob.product.sold && currentJob.product.sold.toLocaleString()"></span></span>
+          </div>
+          <div x-show="currentJob.script" class="mt-3 space-y-1 text-sm">
+            <div class="font-semibold">Hook</div>
+            <div class="text-slate-700" x-text="currentJob.script && currentJob.script.hook"></div>
+            <div class="font-semibold mt-2">Body</div>
+            <template x-for="(s,i) in (currentJob.script && currentJob.script.body) || []" :key="i">
+              <div class="text-slate-700">• <span x-text="s.text"></span></div>
+            </template>
+            <div class="font-semibold mt-2">CTA</div>
+            <div class="text-slate-700" x-text="currentJob.script && currentJob.script.cta"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Video output -->
+      <div x-show="currentJob && currentJob.state === 'done'" class="mt-6">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <video :src="currentJob.video_url" controls playsinline class="w-full rounded-xl bg-black aspect-[9/16] max-h-[600px] mx-auto"></video>
+          </div>
+          <div class="space-y-3">
+            <div class="bg-slate-50 rounded-xl p-4 border border-slate-200">
+              <div class="text-xs font-semibold text-slate-500 uppercase mb-2">Caption</div>
+              <div class="whitespace-pre-wrap text-sm" x-text="(currentJob.script && currentJob.script.caption) || ''"></div>
+              <div class="mt-2 text-xs text-orange-600" x-text="(currentJob.script && currentJob.script.hashtags) && currentJob.script.hashtags.join(' ')"></div>
+            </div>
+            <div class="bg-slate-50 rounded-xl p-4 border border-slate-200">
+              <div class="text-xs font-semibold text-slate-500 uppercase mb-2">Link affiliate</div>
+              <a :href="(currentJob.product && (currentJob.product.affiliate_url || currentJob.product.url))" target="_blank" class="text-sm text-orange-600 underline break-all" x-text="(currentJob.product && (currentJob.product.affiliate_url || currentJob.product.url))"></a>
+            </div>
+            <div class="flex gap-2">
+              <a :href="currentJob.video_url" download class="flex-1 text-center gradient text-white py-3 rounded-xl font-semibold">⬇️ Tải MP4</a>
+              <a :href="currentJob.caption_url" download class="flex-1 text-center bg-slate-800 text-white py-3 rounded-xl font-semibold">⬇️ Caption</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Job history -->
+    <section x-show="jobs.length > 1" class="mt-8">
+      <h2 class="text-lg font-semibold text-slate-700 mb-3">Video đã tạo</h2>
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <template x-for="j in jobs.filter(x => x.state === 'done')" :key="j.job_id">
+          <button @click="currentJob = j" class="text-left bg-white rounded-xl shadow-sm border border-slate-200 p-3 hover:border-orange-300 transition">
+            <div class="aspect-[9/16] bg-slate-100 rounded-lg overflow-hidden mb-2">
+              <video :src="j.video_url" muted class="w-full h-full object-cover"></video>
+            </div>
+            <div class="text-xs font-semibold truncate" x-text="(j.product && j.product.name) || j.job_id"></div>
+            <div class="text-[10px] text-slate-500" x-text="j.job_id.split('_')[0]"></div>
+          </button>
+        </template>
+      </div>
+    </section>
+
+    <footer class="mt-12 text-center text-xs text-slate-400">
+      Built with FastAPI · edge-tts · ffmpeg · ❤️ for Vietnamese affiliate creators.
+    </footer>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
