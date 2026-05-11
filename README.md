@@ -40,6 +40,27 @@ pip install -e ".[dev]"
 cp .env.example .env   # rồi điền API key (nếu có)
 ```
 
+### Cài `ffmpeg` (bắt buộc — đây là phần render video)
+
+- **Windows**:
+  ```powershell
+  winget install -e --id Gyan.FFmpeg
+  ```
+  Sau khi cài **đóng PowerShell và mở lại** để PATH được refresh, kiểm tra `ffmpeg -version`.
+- **macOS**: `brew install ffmpeg`
+- **Ubuntu/Debian**: `sudo apt install -y ffmpeg`
+
+Nếu binary không nằm trong PATH bạn có thể set trực tiếp:
+
+```bash
+export FFMPEG_PATH=/đường/dẫn/ffmpeg
+export FFPROBE_PATH=/đường/dẫn/ffprobe
+```
+
+App sẽ phát hiện ffmpeg/ffprobe khi khởi động và:
+- header trang web hiện badge `⚠ Thiếu ffmpeg` nếu chưa có,
+- endpoint `GET /api/health` trả `ffmpeg_ready: false` + đường dẫn đã tìm được.
+
 ## Chạy
 
 ```bash

@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import jobs as jobs_mod
 from .affiliate import wrap as wrap_affiliate
+from .binaries import check_all as check_binaries
 from .config import settings
 from .jobs import manager
 from .models import GenerateRequest, JobStatus, Product, ScrapeRequest
@@ -38,11 +39,15 @@ app.add_middleware(
 
 @app.get("/api/health")
 async def health() -> dict:
+    bins = check_binaries()
     return {
         "ok": True,
         "gemini_configured": bool(settings.gemini_api_key),
         "openai_configured": bool(settings.openai_api_key),
         "shopee_affiliate_sub_id_configured": bool(settings.shopee_affiliate_sub_id),
+        "ffmpeg_path": bins.get("ffmpeg"),
+        "ffprobe_path": bins.get("ffprobe"),
+        "ffmpeg_ready": all(bins.values()),
     }
 
 

@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from .affiliate import wrap as wrap_affiliate
+from .binaries import MissingBinaryError, ffmpeg, ffprobe
 from .config import settings
 from .models import GenerateRequest, JobStatus, Product, Script
 from .render import RenderResult, cleanup_work_dirs, render_video
@@ -61,6 +62,14 @@ class JobManager:
         job_dir = self.storage_dir / job_id
         job_dir.mkdir(parents=True, exist_ok=True)
         try:
+            # Validate ffmpeg/ffprobe up-front so users get a clear,
+            # actionable error instead of a deep WinError 2 in mid-pipeline.
+            try:
+                ffmpeg()
+                ffprobe()
+            except MissingBinaryError as e:
+                raise RuntimeError(str(e)) from e
+
             if req.manual is not None:
                 await self._update(job_id, state="scraping", progress=0.2, message="Dùng dữ liệu sản phẩm thủ công...")
                 m = req.manual

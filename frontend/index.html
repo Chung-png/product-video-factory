@@ -36,6 +36,7 @@
         <span x-show="health.gemini_configured" class="px-2 py-1 rounded-full bg-emerald-100 text-emerald-700 mr-1">Gemini ON</span>
         <span x-show="health.openai_configured" class="px-2 py-1 rounded-full bg-emerald-100 text-emerald-700 mr-1">OpenAI ON</span>
         <span x-show="!health.gemini_configured && !health.openai_configured" class="px-2 py-1 rounded-full bg-amber-100 text-amber-700">Template mode</span>
+        <span x-show="health.ffmpeg_ready === false" class="px-2 py-1 rounded-full bg-red-100 text-red-700 ml-1" title="Cài ffmpeg + restart shell mới chạy được">⚠ Thiếu ffmpeg</span>
       </div>
     </header>
 

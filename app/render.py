@@ -25,6 +25,7 @@ from pathlib import Path
 import httpx
 from PIL import Image, ImageFilter
 
+from .binaries import ffmpeg, ffprobe
 from .config import settings
 from .models import Product, Script
 from .templates import Template
@@ -236,7 +237,7 @@ def _ffprobe_duration_sync(path: Path) -> float:
 
     r = subprocess.run(
         [
-            "ffprobe",
+            ffprobe(),
             "-v",
             "error",
             "-show_entries",
@@ -312,7 +313,7 @@ async def render_video(
             f"d={frames}:s={CANVAS_W}x{CANVAS_H}:fps={fps}"
         )
         cmd = [
-            "ffmpeg",
+            ffmpeg(),
             "-y",
             "-loop",
             "1",
@@ -349,7 +350,7 @@ async def render_video(
     silent_video = work / "silent.mp4"
     rc, _, err = await _run(
         [
-            "ffmpeg",
+            ffmpeg(),
             "-y",
             "-f",
             "concat",
@@ -376,7 +377,7 @@ async def render_video(
     if bgm:
         # Mix voice + bgm.
         cmd = [
-            "ffmpeg",
+            ffmpeg(),
             "-y",
             "-i",
             str(silent_video),
@@ -409,7 +410,7 @@ async def render_video(
         ]
     else:
         cmd = [
-            "ffmpeg",
+            ffmpeg(),
             "-y",
             "-i",
             str(silent_video),

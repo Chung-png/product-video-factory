@@ -21,6 +21,8 @@ from pathlib import Path
 
 import edge_tts
 
+from .binaries import ffmpeg, ffprobe
+
 log = logging.getLogger(__name__)
 
 
@@ -41,7 +43,7 @@ class TTSResult:
 def _ffprobe_duration(path: Path) -> float:
     r = subprocess.run(
         [
-            "ffprobe",
+            ffprobe(),
             "-v",
             "error",
             "-show_entries",
@@ -150,7 +152,7 @@ async def synthesize_segments(
         "\n".join(f"file '{p.resolve().as_posix()}'" for p in segment_files), encoding="utf-8"
     )
     proc = await asyncio.create_subprocess_exec(
-        "ffmpeg",
+        ffmpeg(),
         "-y",
         "-f",
         "concat",
