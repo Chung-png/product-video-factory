@@ -67,24 +67,66 @@ def _split_words(text: str) -> list[str]:
     return [w for w in re.split(r"\s+", text.strip()) if w]
 
 
-async def _synthesize_one(text: str, out_path: Path, voice: str, rate: str) -> tuple[float, list]:
-    """Stream a single sentence to ``out_path``. Returns (duration, raw_boundaries)."""
+async def _synthesize_one(
+    text: str,
+    out_path: Path,
+    voice: str,
+    rate: str,
+    max_attempts: int = 4,
+) -> tuple[float, list]:
+    """Stream a single sentence to ``out_path``. Returns (duration, raw_boundaries).
+
+    Microsoft's Edge TTS endpoint occasionally returns an empty stream and
+    raises ``edge_tts.exceptions.NoAudioReceived`` even for valid inputs.
+    We retry a handful of times with exponential backoff before giving up.
+    """
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    communicate = edge_tts.Communicate(text=text, voice=voice, rate=rate)
 
     raw: list[tuple[float, float, str]] = []
     last_end = 0.0
-    with out_path.open("wb") as f:
-        async for chunk in communicate.stream():
-            t = chunk["type"]
-            if t == "audio":
-                f.write(chunk["data"])
-            elif t == "WordBoundary":
-                start = chunk["offset"] / 1e7
-                dur = chunk["duration"] / 1e7
-                end = start + dur
-                raw.append((start, end, chunk["text"]))
-                last_end = max(last_end, end)
+
+    last_exc: Exception | None = None
+    for attempt in range(1, max_attempts + 1):
+        raw = []
+        last_end = 0.0
+        communicate = edge_tts.Communicate(text=text, voice=voice, rate=rate)
+        try:
+            with out_path.open("wb") as f:
+                async for chunk in communicate.stream():
+                    t = chunk["type"]
+                    if t == "audio":
+                        f.write(chunk["data"])
+                    elif t == "WordBoundary":
+                        start = chunk["offset"] / 1e7
+                        dur = chunk["duration"] / 1e7
+                        end = start + dur
+                        raw.append((start, end, chunk["text"]))
+                        last_end = max(last_end, end)
+            if out_path.exists() and out_path.stat().st_size > 0:
+                break
+            # Empty file = no audio. Treat the same way as NoAudioReceived.
+            raise edge_tts.exceptions.NoAudioReceived(
+                "edge-tts returned a zero-byte stream"
+            )
+        except edge_tts.exceptions.NoAudioReceived as e:
+            last_exc = e
+            if attempt < max_attempts:
+                backoff = 0.6 * (2 ** (attempt - 1))
+                log.warning(
+                    "edge-tts NoAudioReceived (attempt %d/%d), retrying in %.1fs: %r",
+                    attempt,
+                    max_attempts,
+                    backoff,
+                    text[:60],
+                )
+                await asyncio.sleep(backoff)
+                continue
+            raise
+        except Exception:
+            raise
+    else:  # pragma: no cover — loop always breaks or raises
+        if last_exc is not None:
+            raise last_exc
 
     # Always trust ffprobe over edge-tts' boundary-derived duration: for
     # languages with no WordBoundary support the latter is just 0.

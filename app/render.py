@@ -381,8 +381,14 @@ async def render_video(
     final = out_dir / "video.mp4"
     audio = tts.audio_path
 
-    sub_escaped = str(subs).replace(":", r"\:").replace("'", r"\'")
-    vf = f"subtitles='{sub_escaped}'"
+    # ffmpeg's subtitle filter parses '\' as an escape character, so a raw
+    # Windows path like ``storage\jobid\work\subs.ass`` gets its slashes
+    # eaten and ffmpeg looks for ``storagejobidworksubs.ass`` instead.
+    # The reliable cross-platform recipe is:
+    #   1. Convert to an absolute POSIX-style path ("forward slashes").
+    #   2. Escape ``:`` (e.g. drive-letter colon ``C:``) and ``'``.
+    sub_path = subs.resolve().as_posix().replace(":", r"\:").replace("'", r"\'")
+    vf = f"subtitles='{sub_path}'"
 
     if bgm:
         # Mix voice + bgm.
