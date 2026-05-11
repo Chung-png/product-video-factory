@@ -18,6 +18,7 @@ import logging
 import os
 import random
 import shutil
+import subprocess
 import textwrap
 from dataclasses import dataclass
 from pathlib import Path
@@ -224,12 +225,21 @@ def _image_for_segment(script: Script, seg_index: int, n_images: int) -> int:
 
 
 async def _run(cmd: list[str]) -> tuple[int, str, str]:
+    """Run an ffmpeg/ffprobe command without blocking the event loop.
+
+    We deliberately use a sync ``subprocess.run`` inside ``asyncio.to_thread``
+    instead of ``asyncio.create_subprocess_exec``: on Windows uvicorn pins the
+    asyncio loop to ``SelectorEventLoop``, which raises
+    ``NotImplementedError`` for subprocess creation. The threaded sync call
+    works on every platform/event loop.
+    """
     log.info("Running: %s", " ".join(cmd))
-    proc = await asyncio.create_subprocess_exec(
-        *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+    result = await asyncio.to_thread(subprocess.run, cmd, capture_output=True)
+    return (
+        result.returncode or 0,
+        result.stdout.decode("utf-8", "ignore"),
+        result.stderr.decode("utf-8", "ignore"),
     )
-    stdout, stderr = await proc.communicate()
-    return proc.returncode or 0, stdout.decode("utf-8", "ignore"), stderr.decode("utf-8", "ignore")
 
 
 def _ffprobe_duration_sync(path: Path) -> float:

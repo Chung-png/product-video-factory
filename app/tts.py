@@ -147,28 +147,36 @@ async def synthesize_segments(
         raise RuntimeError("Không có đoạn nào để TTS.")
 
     # ffmpeg concat-demuxer approach with absolute paths.
+    #
+    # Use a sync subprocess via ``asyncio.to_thread`` instead of
+    # ``asyncio.create_subprocess_exec`` because on Windows uvicorn pins
+    # asyncio to the ``SelectorEventLoop``, which raises
+    # ``NotImplementedError`` on subprocess creation.
     list_path = work_dir / "concat.txt"
     list_path.write_text(
         "\n".join(f"file '{p.resolve().as_posix()}'" for p in segment_files), encoding="utf-8"
     )
-    proc = await asyncio.create_subprocess_exec(
-        ffmpeg(),
-        "-y",
-        "-f",
-        "concat",
-        "-safe",
-        "0",
-        "-i",
-        str(list_path),
-        "-c",
-        "copy",
-        str(out_path),
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
+    result = await asyncio.to_thread(
+        subprocess.run,
+        [
+            ffmpeg(),
+            "-y",
+            "-f",
+            "concat",
+            "-safe",
+            "0",
+            "-i",
+            str(list_path),
+            "-c",
+            "copy",
+            str(out_path),
+        ],
+        capture_output=True,
     )
-    _, err = await proc.communicate()
-    if proc.returncode != 0:
-        raise RuntimeError(f"ffmpeg TTS concat failed: {err.decode('utf-8', 'ignore')[-400:]}")
+    if result.returncode != 0:
+        raise RuntimeError(
+            f"ffmpeg TTS concat failed: {result.stderr.decode('utf-8', 'ignore')[-400:]}"
+        )
 
     duration = _ffprobe_duration(out_path)
     return TTSResult(audio_path=out_path, duration_sec=duration, cues=all_cues)
