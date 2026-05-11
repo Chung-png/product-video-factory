@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import secrets
+import traceback
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -133,7 +134,17 @@ class JobManager:
             )
         except Exception as e:  # noqa: BLE001
             log.exception("Job %s failed", job_id)
-            await self._update(job_id, state="failed", error=str(e), message=f"Lỗi: {e}")
+            # Build a non-empty error message even when ``str(e)`` is empty
+            # (e.g. some httpx / edge-tts errors). Surface the exception type
+            # and the deepest frame so the UI is actionable.
+            exc_str = str(e).strip() or repr(e)
+            tb = traceback.extract_tb(e.__traceback__)
+            origin = ""
+            if tb:
+                last = tb[-1]
+                origin = f" [{Path(last.filename).name}:{last.lineno} in {last.name}]"
+            full = f"{type(e).__name__}: {exc_str}{origin}"
+            await self._update(job_id, state="failed", error=full, message=f"Lỗi: {full}")
 
 
 manager = JobManager(settings.storage_dir)
